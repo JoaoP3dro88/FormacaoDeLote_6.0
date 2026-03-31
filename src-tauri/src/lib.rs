@@ -1129,10 +1129,10 @@ struct ProdutosQuery {
 async fn produtos_em_producao() -> Result<Vec<ProdutosQuery>, String>{
     // Configurar a conexão
     let mut config = Config::new();
-    config.host("10.21.71.43");
+    config.host("10.21.240.113");
     config.port(1433);
-    config.database("ITPLATFORM");
-    config.authentication(AuthMethod::sql_server("itplatform_50014291_CtP_TEF1.read", "L%#mH770Ob#s"));
+    config.database("PlanoIndustrial");
+    config.authentication(AuthMethod::sql_server("PlanoIndustrial.Assembly_50900367_CtP_TEF4.read", "PLI_35GfdhjyteF04"));
     config.trust_cert();
     config.encryption(tiberius::EncryptionLevel::NotSupported);
 
@@ -1147,7 +1147,7 @@ async fn produtos_em_producao() -> Result<Vec<ProdutosQuery>, String>{
         .map_err(|e| format!("Erro de conexão com SQL Server: {}", e))?;
 
     let query = format!("
-        select distinct material from [ViewPIStockProductionVolumeToolManagement]
+        select distinct material from [ViewStockProductionVolumeToolManagement]
         where DataRegistro = DATEFROMPARTS(year(getdate()),month(getdate()),1)
         and Valor > 0
     ");
