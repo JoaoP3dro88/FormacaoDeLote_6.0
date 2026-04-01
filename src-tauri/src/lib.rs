@@ -1132,7 +1132,7 @@ async fn produtos_em_producao() -> Result<Vec<ProdutosQuery>, String>{
     config.host("10.21.240.113");
     config.port(1433);
     config.database("PlanoIndustrial");
-    config.authentication(AuthMethod::sql_server("PlanoIndustrial.Assembly_50900367_CtP_TEF4.read", "PLI_35GfdhjyteF04"));
+    config.authentication(AuthMethod::sql_server("PlanoIndustrialStage_50111862_CtP_TEF_11.read", "IUF_35GfdhjyteF11"));
     config.trust_cert();
     config.encryption(tiberius::EncryptionLevel::NotSupported);
 
