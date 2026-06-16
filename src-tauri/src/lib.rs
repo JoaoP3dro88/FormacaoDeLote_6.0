@@ -1685,9 +1685,9 @@ async fn ajustar_lote_minimo_proximo_giro(giro_map: &HashMap<String, GiroQuery>)
                 // Se o resultado for <= 0, usar 0
                 let novo_lote_min_final = if novo_lote_min <= 0 { 0 } else { novo_lote_min };
                 
-                // Atualizar na tabela LoteMinimoOriginal
+                // ✅ Atualizar apenas LoteMinimo — LoteMinimoOriginal permanece intacto (valor do SQL Server)
                 tx.execute(
-                    "UPDATE LoteMinimoOriginal SET LoteMinimo = ?1 WHERE PartNumber = ?2",
+                    "UPDATE LoteMinimo SET LoteMinimo = ?1 WHERE PartNumber = ?2",
                     params![novo_lote_min_final, part_number],
                 ).map_err(|e| format!("Erro ao atualizar PartNumber {}: {}", part_number, e))?;
                 
@@ -1699,9 +1699,9 @@ async fn ajustar_lote_minimo_proximo_giro(giro_map: &HashMap<String, GiroQuery>)
                 let novo_lote_min = lote_min_original - ((giro_min as i64) / 20);
                 let novo_lote_min_final = if novo_lote_min <= 0 { 0 } else { novo_lote_min };
 
-                // Atualizar na tabela LoteMinimoOriginal
+                // ✅ Atualizar apenas LoteMinimo — LoteMinimoOriginal permanece intacto (valor do SQL Server)
                 tx.execute(
-                    "UPDATE LoteMinimoOriginal SET LoteMinimo = ?1 WHERE PartNumber = ?2",
+                    "UPDATE LoteMinimo SET LoteMinimo = ?1 WHERE PartNumber = ?2",
                     params![novo_lote_min_final, part_number],
                 ).map_err(|e| format!("Erro ao atualizar PartNumber {}: {}", part_number, e))?;
 
@@ -1794,6 +1794,72 @@ async fn atualizar_loteminimo_original() -> Result<String, String> {
 // =======================================================================
 
 
+// Função para salvar histórico de prioridades em CSV ==================
+fn salvar_historico_prioridades_csv(
+    prioridades: &[PiroridadesQuery],
+    formacao: &[FormacaoEntry],
+) -> Result<(), String> {
+    use std::collections::HashMap as HMap;
+
+    let data_hora = chrono::Local::now().format("%Y-%m-%d_%H-%M-%S").to_string();
+    let nome_arquivo = format!("historico_prioridades_{}.csv", data_hora);
+
+    let caminho = format!(
+        "S:/TEC/Technical_Function/1.1.Process_Develop_Tools/03.Shared/02.Tooling_Center/01.Logistica/3. Ferramentas para Afiação/Lista Lotes de Afiação/Desenvolvimento/Database/Historico/{}",
+        nome_arquivo
+    );
+
+    // Criar diretório se não existir
+    let dir = std::path::Path::new(&caminho).parent().unwrap();
+    std::fs::create_dir_all(dir)
+        .map_err(|e| format!("Erro ao criar diretório de histórico: {}", e))?;
+
+    // Montar mapa de formação para busca rápida
+    let formacao_map: HMap<i64, &FormacaoEntry> = formacao
+        .iter()
+        .map(|f| (f.part_number, f))
+        .collect();
+
+    let mut csv = String::from(
+        "DataHora,PartNumber,Prioridade,IndexPrioridade,LoteRecalculado,GiroMinimo,GiroAtual,LoteMinimo,LoteMinimoOriginal,QtdFormacao\n"
+    );
+
+    for p in prioridades {
+        let part_number: i64 = p.tool.parse().unwrap_or(0);
+        let (qtd, lote_min, lote_min_original) = if let Some(f) = formacao_map.get(&part_number) {
+            (
+                f.qtd,
+                f.loteminimo.unwrap_or(0),
+                f.loteminimo_original.unwrap_or(0),
+            )
+        } else {
+            (0, 0, 0)
+        };
+
+        csv.push_str(&format!(
+            "{},{},{},{},{},{},{},{},{},{}\n",
+            chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+            p.tool,
+            p.prioridade,
+            p.index_prioridade,
+            p.lote_recalculado,
+            p.minimum_turnover,
+            p.current_turnover,
+            lote_min,
+            lote_min_original,
+            qtd,
+        ));
+    }
+
+    std::fs::write(&caminho, csv)
+        .map_err(|e| format!("Erro ao salvar CSV de histórico: {}", e))?;
+
+    println!("✅ Histórico salvo em: {}", caminho);
+    Ok(())
+}
+// =======================================================================
+
+
 // Função de cálculo de prioridade =======================================
 use std::collections::HashMap;
 #[derive(Debug, serde::Serialize)]
@@ -1830,11 +1896,14 @@ async fn calculo_prioridade() -> Result<Vec<PiroridadesQuery>, String> {
         .collect();
 
     // ✅ Ajustar lotes usando os dados de giro já carregados
-    println!("Ajustando lotes mínimos próximos ao giro mínimo...");
-    ajustar_lote_minimo_proximo_giro(&giro_map).await?;
-
+    // ORDEM CORRETA:
+    // 1. sub_lote_minimo: copia LoteMinimoOriginal (valor puro do SQL Server) → LoteMinimo
+    // 2. ajustar_lote_minimo_proximo_giro: ajusta apenas LoteMinimo, sem tocar LoteMinimoOriginal
     println!("Substituindo valores de lote mínimo...");
     sub_lote_minimo().await?;
+
+    println!("Ajustando lotes mínimos próximos ao giro mínimo...");
+    ajustar_lote_minimo_proximo_giro(&giro_map).await?;
 
     // ===== CARREGAR DEMAIS DADOS =====
     println!("Carregando demais dados...");
@@ -1911,137 +1980,36 @@ async fn calculo_prioridade() -> Result<Vec<PiroridadesQuery>, String> {
                 let minimum_turnover = g.minimum_turnover as i32;
                 let current_turnover = g.current_turnover as i32;
                 
-                if minimum_turnover == 0 && current_turnover == 0 {
+                if (minimum_turnover == 0 && current_turnover == 0) || qtd_formacao <= 0 {
                     return Ok(PiroridadesQuery {
                         tool: part_number_str,
                         prioridade: "P404".to_string(),
                         index_prioridade: "0".to_string(),
                         lote_recalculado: false,
-                        minimum_turnover: 0,
-                        current_turnover: 0,
+                        minimum_turnover,
+                        current_turnover,
                     });
                 }
                 
                 if em_producao || com_quebra_fimvu {
-                    
-                    if g.turnover_balance <= 0 {
-                        if let Some(lote_min) = lote_min {
-                            if qtd_formacao < lote_min as i32 {
-                                if g.stock_balance > 0 && (g.stock_balance + g.turnover_balance) >= 0 {
-                                    return Ok(PiroridadesQuery {
-                                        tool: part_number_str,
-                                        prioridade: "P3".to_string(),
-                                        index_prioridade: calc_index_prioridade_sync(current_turnover, minimum_turnover, lote_min as i32).unwrap_or("-".to_string()),
-                                        lote_recalculado: false,
-                                        minimum_turnover,
-                                        current_turnover,
-                                    });
-                                } else {
-                                    let estoque_seguranca = estoque_seg_map
-                                        .get(&part_number_str)
-                                        .map(|e| e.safety_stock)
-                                        .unwrap_or(0.0);
-                                    
-                                    let lead_time_valor = lead_time_map
-                                        .get(&part_number_str)
-                                        .map(|l| l.lead_time)
-                                        .unwrap_or(0.0);
 
-                                    match recalc_lote_min1_calc_only(
-                                        minimum_turnover, 
-                                        lote_min as i32, 
-                                        current_turnover,
-                                        estoque_seguranca,
-                                        lead_time_valor
-                                    ) {
-                                        Ok(lote_recalculado) if lote_recalculado > 0 => {
-                                            if let Ok(mut updates) = updates_mutex.lock() {
-                                                updates.push((part_number, lote_recalculado));
-                                            }
-                                            
-                                            let prioridade = if (qtd_formacao as i64) >= lote_recalculado { "P1" } else { "P4" };
-                                            return Ok(PiroridadesQuery {
-                                                tool: part_number_str,
-                                                prioridade: prioridade.to_string(),
-                                                index_prioridade: calc_index_prioridade_sync(current_turnover, minimum_turnover, lote_min as i32).unwrap_or("-".to_string()),
-                                                lote_recalculado: true,
-                                                minimum_turnover,
-                                                current_turnover,
-                                            });
-                                        }
-                                        _ => {
-                                            if let (Some(c), Some(a)) = (consumo_map.get(&part_number_str), afiacao_map.get(&part_number_str)) {
-                                                match recalc_lote_min2_calc_only(current_turnover, c.consumo_diario, a.qtd_afiacoes) {
-                                                    Ok(lote_recalculado) => {
-                                                        if let Ok(mut updates) = updates_mutex.lock() {
-                                                            updates.push((part_number, lote_recalculado));
-                                                        }
-                                                        
-                                                        let prioridade = if (qtd_formacao as i64) >= lote_recalculado { "P0" } else { "P1" };
-                                                        return Ok(PiroridadesQuery {
-                                                            tool: part_number_str,
-                                                            prioridade: prioridade.to_string(),
-                                                            index_prioridade: calc_index_prioridade_sync(current_turnover, minimum_turnover, lote_min as i32).unwrap_or("-".to_string()),
-                                                            lote_recalculado: true,
-                                                            minimum_turnover,
-                                                            current_turnover,
-                                                        });
-                                                    }
-                                                    Err(_) => {
-                                                        return Ok(PiroridadesQuery {
-                                                            tool: part_number_str,
-                                                            prioridade: "P402".to_string(),
-                                                            index_prioridade: "0".to_string(),
-                                                            lote_recalculado: true,
-                                                            minimum_turnover,
-                                                            current_turnover,
-                                                        });
-                                                    }
-                                                }
-                                            } else if afiacao_map.get(&part_number_str).is_none() {
-                                                return Ok(PiroridadesQuery {
-                                                    tool: part_number_str,
-                                                    prioridade: "P400".to_string(),
-                                                    index_prioridade: "0".to_string(),
-                                                    lote_recalculado: true,
-                                                    minimum_turnover,
-                                                    current_turnover,
-                                                });
-                                            } else {
-                                                return Ok(PiroridadesQuery {
-                                                    tool: part_number_str,
-                                                    prioridade: "P401".to_string(),
-                                                    index_prioridade: "0".to_string(),
-                                                    lote_recalculado: true,
-                                                    minimum_turnover,
-                                                    current_turnover,
-                                                });
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                return Ok(PiroridadesQuery {
-                                    tool: part_number_str,
-                                    prioridade: "P2".to_string(),
-                                    index_prioridade: calc_index_prioridade_sync(current_turnover, minimum_turnover, lote_min as i32).unwrap_or("-".to_string()),
-                                    lote_recalculado: false,
-                                    minimum_turnover,
-                                    current_turnover,
-                                });
-                            }
-                        } else {
+                    if let Some(lote_min) = lote_min {
+                        // ✅ NOVA LÓGICA: verifica "formou lote?" PRIMEIRO
+                        if qtd_formacao >= lote_min as i32 {
+                            // Formou lote → P2 independente do giro
                             return Ok(PiroridadesQuery {
                                 tool: part_number_str,
-                                prioridade: "P403".to_string(),
-                                index_prioridade: "0".to_string(),
+                                prioridade: "P2".to_string(),
+                                index_prioridade: calc_index_prioridade_sync(current_turnover, minimum_turnover, lote_min as i32).unwrap_or("-".to_string()),
                                 lote_recalculado: false,
                                 minimum_turnover,
                                 current_turnover,
                             });
                         }
-                    } else {
-                        if let Some(lote_min) = item_formacao.loteminimo {
+
+                        // Não formou lote → verifica giro
+                        if g.turnover_balance > 0 {
+                            // Giro positivo → P4
                             return Ok(PiroridadesQuery {
                                 tool: part_number_str,
                                 prioridade: "P4".to_string(),
@@ -2050,16 +2018,111 @@ async fn calculo_prioridade() -> Result<Vec<PiroridadesQuery>, String> {
                                 minimum_turnover,
                                 current_turnover,
                             });
-                        } else {
+                        }
+
+                        // Giro negativo → verifica estoque
+                        if g.stock_balance > 0 && (g.stock_balance + g.turnover_balance) >= 0 {
                             return Ok(PiroridadesQuery {
                                 tool: part_number_str,
-                                prioridade: "P405".to_string(),
-                                index_prioridade: "0".to_string(),
+                                prioridade: "P3".to_string(),
+                                index_prioridade: calc_index_prioridade_sync(current_turnover, minimum_turnover, lote_min as i32).unwrap_or("-".to_string()),
                                 lote_recalculado: false,
                                 minimum_turnover,
                                 current_turnover,
                             });
+                        } else {
+                            let estoque_seguranca = estoque_seg_map
+                                .get(&part_number_str)
+                                .map(|e| e.safety_stock)
+                                .unwrap_or(0.0);
+                            
+                            let lead_time_valor = lead_time_map
+                                .get(&part_number_str)
+                                .map(|l| l.lead_time)
+                                .unwrap_or(0.0);
+
+                            match recalc_lote_min1_calc_only(
+                                minimum_turnover, 
+                                lote_min as i32, 
+                                current_turnover,
+                                estoque_seguranca,
+                                lead_time_valor
+                            ) {
+                                Ok(lote_recalculado) if lote_recalculado > 0 => {
+                                    if let Ok(mut updates) = updates_mutex.lock() {
+                                        updates.push((part_number, lote_recalculado));
+                                    }
+                                    
+                                    let prioridade = if (qtd_formacao as i64) >= lote_recalculado { "P1" } else { "P4" };
+                                    return Ok(PiroridadesQuery {
+                                        tool: part_number_str,
+                                        prioridade: prioridade.to_string(),
+                                        index_prioridade: calc_index_prioridade_sync(current_turnover, minimum_turnover, lote_min as i32).unwrap_or("-".to_string()),
+                                        lote_recalculado: true,
+                                        minimum_turnover,
+                                        current_turnover,
+                                    });
+                                }
+                                _ => {
+                                    if let (Some(c), Some(a)) = (consumo_map.get(&part_number_str), afiacao_map.get(&part_number_str)) {
+                                        match recalc_lote_min2_calc_only(current_turnover, c.consumo_diario, a.qtd_afiacoes) {
+                                            Ok(lote_recalculado) => {
+                                                if let Ok(mut updates) = updates_mutex.lock() {
+                                                    updates.push((part_number, lote_recalculado));
+                                                }
+                                                
+                                                let prioridade = if (qtd_formacao as i64) >= lote_recalculado { "P0" } else { "P1" };
+                                                return Ok(PiroridadesQuery {
+                                                    tool: part_number_str,
+                                                    prioridade: prioridade.to_string(),
+                                                    index_prioridade: calc_index_prioridade_sync(current_turnover, minimum_turnover, lote_min as i32).unwrap_or("-".to_string()),
+                                                    lote_recalculado: true,
+                                                    minimum_turnover,
+                                                    current_turnover,
+                                                });
+                                            }
+                                            Err(_) => {
+                                                return Ok(PiroridadesQuery {
+                                                    tool: part_number_str,
+                                                    prioridade: "P402".to_string(),
+                                                    index_prioridade: "0".to_string(),
+                                                    lote_recalculado: true,
+                                                    minimum_turnover,
+                                                    current_turnover,
+                                                });
+                                            }
+                                        }
+                                    } else if afiacao_map.get(&part_number_str).is_none() {
+                                        return Ok(PiroridadesQuery {
+                                            tool: part_number_str,
+                                            prioridade: "P400".to_string(),
+                                            index_prioridade: "0".to_string(),
+                                            lote_recalculado: true,
+                                            minimum_turnover,
+                                            current_turnover,
+                                        });
+                                    } else {
+                                        return Ok(PiroridadesQuery {
+                                            tool: part_number_str,
+                                            prioridade: "P401".to_string(),
+                                            index_prioridade: "0".to_string(),
+                                            lote_recalculado: true,
+                                            minimum_turnover,
+                                            current_turnover,
+                                        });
+                                    }
+                                }
+                            }
                         }
+                    } else {
+                        return Ok(PiroridadesQuery {
+                            tool: part_number_str,
+                            prioridade: "P403".to_string(),
+                            index_prioridade: "0".to_string(),
+                            lote_recalculado: false,
+                            minimum_turnover,
+                            current_turnover,
+                        });
                     }
                 } else {
                     return Ok(PiroridadesQuery {
@@ -2089,6 +2152,12 @@ async fn calculo_prioridade() -> Result<Vec<PiroridadesQuery>, String> {
     println!("Executando atualizações do banco de dados em lote...");
     let updates = updates_mutex.into_inner().unwrap();
     batch_update_lote_minimo(updates).await?;
+
+    // Salvar histórico CSV com todas as informações do cálculo
+    if let Err(e) = salvar_historico_prioridades_csv(&prioridades, &formacao) {
+        println!("⚠️ Aviso: falha ao salvar histórico CSV: {}", e);
+        // Não propaga o erro — falha no CSV não deve impedir o retorno das prioridades
+    }
 
     let duracao = inicio.elapsed();
     println!(
