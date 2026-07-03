@@ -1,0 +1,248 @@
+.numeric-filter-container {
+  position: relative;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+/* Botões de ordenação */
+.sort-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  align-items: center;
+}
+
+.sort-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 8px;
+  padding: 0;
+  color: #999;
+  line-height: 6px;
+  transition: all 0.2s ease;
+  width: 12px;
+  height: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sort-btn:hover {
+  color: #333;
+  transform: scale(1.2);
+}
+
+.sort-btn.active {
+  color: #4CAF50;
+  font-weight: bold;
+}
+
+.numeric-filter-button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 10px;
+  padding: 2px 4px;
+  color: #666;
+  transition: all 0.2s ease;
+}
+
+.numeric-filter-button:hover {
+  color: #333;
+  transform: scale(1.1);
+}
+
+.numeric-filter-button.filtered {
+  color: #4CAF50;
+  font-weight: bold;
+}
+
+.numeric-filter-dropdown {
+  position: fixed;
+  background-color: white;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  z-index: 10000;
+  min-width: 280px;
+  max-width: 320px;
+  max-height: 500px;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.numeric-filter-header {
+  padding: 10px;
+  border-bottom: 1px solid #eee;
+  background-color: #f9f9f9;
+  font-size: 12px;
+  text-align: center;
+}
+
+.filter-mode-section {
+  padding: 10px;
+  border-bottom: 1px solid #eee;
+}
+
+.filter-mode-section label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.comparison-section {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.comparison-input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.comparison-input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 11px;
+  box-sizing: border-box;
+}
+
+.comparison-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.comparison-buttons button {
+  flex: 1;
+  padding: 6px 10px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background-color: white;
+  cursor: pointer;
+  font-size: 10px;
+  transition: all 0.2s ease;
+}
+
+.comparison-buttons button:hover {
+  background-color: #f0f0f0;
+}
+
+.comparison-buttons button.active {
+  background-color: #4CAF50;
+  color: white;
+  border-color: #4CAF50;
+}
+
+.comparison-buttons button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  background-color: #f5f5f5;
+}
+
+.comparison-buttons button:disabled:hover {
+  background-color: #f5f5f5;
+}
+
+.comparison-active {
+  font-size: 11px;
+  color: #4CAF50;
+  font-weight: bold;
+  text-align: center;
+  padding: 4px;
+  background-color: #e8f5e9;
+  border-radius: 3px;
+}
+
+.filter-divider {
+  height: 1px;
+  background-color: #eee;
+  margin: 4px 0;
+}
+
+.specific-selection-section {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.specific-selection-section > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.filter-search {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 11px;
+  box-sizing: border-box;
+}
+
+.filter-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.filter-actions button {
+  flex: 1;
+  padding: 5px;
+  border: 1px solid #ddd;
+  border-radius: 3px;
+  background-color: white;
+  cursor: pointer;
+  font-size: 10px;
+  transition: background-color 0.2s ease;
+}
+
+.filter-actions button:hover {
+  background-color: #f0f0f0;
+}
+
+.filter-values-list {
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid #eee;
+  border-radius: 4px;
+  padding: 6px;
+}
+
+.filter-value-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  font-size: 11px;
+  cursor: pointer;
+  border-radius: 3px;
+  transition: background-color 0.15s ease;
+}
+
+.filter-value-item:hover {
+  background-color: #f5f5f5;
+}
+
+.filter-value-item input[type="checkbox"] {
+  cursor: pointer;
+}
+
+.filter-value-item input[type="checkbox"]:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

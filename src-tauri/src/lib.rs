@@ -718,7 +718,8 @@ struct FerramentasEmAfiacaoEntry {
     part_number: i64,
     qtd: i32,
     tipo: String,
-    qtd_ordens: i32
+    qtd_ordens: i32,
+    data_abertura_mais_antiga: String
 }
 #[command]
 async fn get_ferramentas_em_afiacao() -> Result<Vec<FerramentasEmAfiacaoEntry>, String> {
@@ -775,7 +776,9 @@ async fn get_ferramentas_em_afiacao() -> Result<Vec<FerramentasEmAfiacaoEntry>, 
             -- A lógica para definir o tipo permanece a mesma
             ISNULL(t2.tipo, 'Afiação') AS Tipo,
             -- Conte as ordens distintas dentro de cada grupo
-            COUNT(DISTINCT t1.NroOrdemSAP) AS ordens
+            COUNT(DISTINCT t1.NroOrdemSAP) AS ordens,
+            -- Data de abertura mais antiga
+            MIN(t1.DataAbertura) AS DataAberturaMaisAntiga
         FROM 
             vw_TurnoverManagementOrders t1
         LEFT JOIN 
@@ -811,11 +814,17 @@ async fn get_ferramentas_em_afiacao() -> Result<Vec<FerramentasEmAfiacaoEntry>, 
 
                 let qtd_ordens: i32 = row.get::<i32, _>(3).unwrap_or(0);
 
+                let naive_abertura: Option<NaiveDateTime> = row.get(4);
+                let data_abertura_mais_antiga = naive_abertura
+                    .map(|d| d.format("%Y-%m-%d %H:%M:%S").to_string())
+                    .unwrap_or_else(|| "1970-01-01 00:00:00".to_string());
+
                 resultados.push(FerramentasEmAfiacaoEntry {
                     part_number,
                     qtd,
                     tipo,
-                    qtd_ordens
+                    qtd_ordens,
+                    data_abertura_mais_antiga
                 });
             },
             QueryItem::Metadata(_) => {

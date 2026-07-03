@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import ColumnFilter from "../../components/ColumnFilter";
 
 type ApontamentoItem = {
     part_number: number,
@@ -35,6 +36,16 @@ function Historico() {
     const [paginaApontamentos, setPaginaApontamentos] = useState(1);
     const [paginaRefugos, setPaginaRefugos] = useState(1);
 
+    // Filtros de coluna para Apontamentos
+    const [filtroApontFerramentas, setFiltroApontFerramentas] = useState<Set<string>>(new Set());
+    const [filtroApontQtd, setFiltroApontQtd] = useState<Set<string>>(new Set());
+    const [filtroApontData, setFiltroApontData] = useState<Set<string>>(new Set());
+
+    // Filtros de coluna para Refugos
+    const [filtroRefugoFerramentas, setFiltroRefugoFerramentas] = useState<Set<string>>(new Set());
+    const [filtroRefugoQtd, setFiltroRefugoQtd] = useState<Set<string>>(new Set());
+    const [filtroRefugoData, setFiltroRefugoData] = useState<Set<string>>(new Set());
+
     const itensPorPagina = 50;
 
     // --- Apontamentos ---
@@ -42,9 +53,26 @@ function Historico() {
         return new Date(b.data).getTime() - new Date(a.data).getTime();
     });
 
-    const apontamentosFiltrados = apontamentosOrdenados.filter(item =>
+    let apontamentosFiltrados = apontamentosOrdenados.filter(item =>
         item.part_number.toString().endsWith(filtroApontamentos)
     );
+
+    // Aplicar filtros de coluna para apontamentos
+    if (filtroApontFerramentas.size > 0) {
+        apontamentosFiltrados = apontamentosFiltrados.filter(item =>
+            filtroApontFerramentas.has(item.part_number.toString())
+        );
+    }
+    if (filtroApontQtd.size > 0) {
+        apontamentosFiltrados = apontamentosFiltrados.filter(item =>
+            filtroApontQtd.has(item.qtd.toString())
+        );
+    }
+    if (filtroApontData.size > 0) {
+        apontamentosFiltrados = apontamentosFiltrados.filter(item =>
+            filtroApontData.has(formatarData(item.data))
+        );
+    }
 
 
     const apontamentosPaginados = apontamentosFiltrados.slice(
@@ -57,9 +85,26 @@ function Historico() {
         return new Date(b.data).getTime() - new Date(a.data).getTime();
     });
 
-    const refugosFiltrados = refugosOrdenados.filter(item =>
+    let refugosFiltrados = refugosOrdenados.filter(item =>
         item.part_number.toString().endsWith(filtroApontamentos)
     );
+
+    // Aplicar filtros de coluna para refugos
+    if (filtroRefugoFerramentas.size > 0) {
+        refugosFiltrados = refugosFiltrados.filter(item =>
+            filtroRefugoFerramentas.has(item.part_number.toString())
+        );
+    }
+    if (filtroRefugoQtd.size > 0) {
+        refugosFiltrados = refugosFiltrados.filter(item =>
+            filtroRefugoQtd.has(item.qtd.toString())
+        );
+    }
+    if (filtroRefugoData.size > 0) {
+        refugosFiltrados = refugosFiltrados.filter(item =>
+            filtroRefugoData.has(formatarData(item.data))
+        );
+    }
 
 
     const refugosPaginados = refugosFiltrados.slice(
@@ -102,9 +147,35 @@ function Historico() {
                     <div className="apontamentos-table-wrapper">
                         <table className="apontamentos-table">
                             <thead>
-                                <th>Ferramenta</th>
-                                <th>Qtd</th>
-                                <th>Data</th>
+                                <tr>
+                                    <th>
+                                        Ferramenta
+                                        <ColumnFilter
+                                            values={apontamentosOrdenados.map(item => item.part_number.toString())}
+                                            selectedValues={filtroApontFerramentas}
+                                            onFilterChange={setFiltroApontFerramentas}
+                                            columnName="Ferramenta"
+                                        />
+                                    </th>
+                                    <th>
+                                        Qtd
+                                        <ColumnFilter
+                                            values={apontamentosOrdenados.map(item => item.qtd.toString())}
+                                            selectedValues={filtroApontQtd}
+                                            onFilterChange={setFiltroApontQtd}
+                                            columnName="Qtd"
+                                        />
+                                    </th>
+                                    <th>
+                                        Data
+                                        <ColumnFilter
+                                            values={apontamentosOrdenados.map(item => formatarData(item.data))}
+                                            selectedValues={filtroApontData}
+                                            onFilterChange={setFiltroApontData}
+                                            columnName="Data"
+                                        />
+                                    </th>
+                                </tr>
                             </thead>
                             <tbody>
                                 {apontamentosPaginados.map((item, index) => (
@@ -155,9 +226,35 @@ function Historico() {
                     <div className="refugos-table-wrapper">
                         <table className="refugos-table">
                             <thead>
-                                <th>Ferramenta</th>
-                                <th>Qtd</th>
-                                <th>Data</th>
+                                <tr>
+                                    <th>
+                                        Ferramenta
+                                        <ColumnFilter
+                                            values={refugosOrdenados.map(item => item.part_number.toString())}
+                                            selectedValues={filtroRefugoFerramentas}
+                                            onFilterChange={setFiltroRefugoFerramentas}
+                                            columnName="Ferramenta"
+                                        />
+                                    </th>
+                                    <th>
+                                        Qtd
+                                        <ColumnFilter
+                                            values={refugosOrdenados.map(item => item.qtd.toString())}
+                                            selectedValues={filtroRefugoQtd}
+                                            onFilterChange={setFiltroRefugoQtd}
+                                            columnName="Qtd"
+                                        />
+                                    </th>
+                                    <th>
+                                        Data
+                                        <ColumnFilter
+                                            values={refugosOrdenados.map(item => formatarData(item.data))}
+                                            selectedValues={filtroRefugoData}
+                                            onFilterChange={setFiltroRefugoData}
+                                            columnName="Data"
+                                        />
+                                    </th>
+                                </tr>
                             </thead>
                             <tbody>
                                 {refugosPaginados.map((item, index) => (

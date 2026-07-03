@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import ColumnFilter from "../../components/ColumnFilter";
 
 type OrdemItem = {
     part_number: number,
@@ -28,12 +29,21 @@ function Ordens() {
     const [filtro, setFiltro] = useState("");
     const [loading, setLoading] = useState(true);
 
+    // Estados para filtros de coluna
+    const [filtroFerramenta, setFiltroFerramenta] = useState<Set<string>>(new Set());
+    const [filtroOrdem, setFiltroOrdem] = useState<Set<string>>(new Set());
+    const [filtroQtd, setFiltroQtd] = useState<Set<string>>(new Set());
+    const [filtroStatus, setFiltroStatus] = useState<Set<string>>(new Set());
+    const [filtroDataAbertura, setFiltroDataAbertura] = useState<Set<string>>(new Set());
+    const [filtroDataModificacao, setFiltroDataModificacao] = useState<Set<string>>(new Set());
+
 
     const ordensOrdenadas = [...ordens].sort((a, b) => {
         return new Date(b.data_modificacao).getTime() - new Date(a.data_modificacao).getTime();
     });
     
-    const ordensFiltradas = ordensOrdenadas.filter(item => {
+    // Aplicar filtro de busca de texto
+    let ordensFiltradas = ordensOrdenadas.filter(item => {
         const dataMod = formatarData(item.data_modificacao).toLowerCase();
         const dataAbert = formatarData(item.data_abertura).toLowerCase();
 
@@ -44,6 +54,38 @@ function Ordens() {
             dataAbert.includes(filtro.toLowerCase())
         );
     });
+
+    // Aplicar filtros de coluna
+    if (filtroFerramenta.size > 0) {
+        ordensFiltradas = ordensFiltradas.filter(item =>
+            filtroFerramenta.has(item.part_number.toString())
+        );
+    }
+    if (filtroOrdem.size > 0) {
+        ordensFiltradas = ordensFiltradas.filter(item =>
+            filtroOrdem.has(item.saporder_number.toString())
+        );
+    }
+    if (filtroQtd.size > 0) {
+        ordensFiltradas = ordensFiltradas.filter(item =>
+            filtroQtd.has(item.qtd.toString())
+        );
+    }
+    if (filtroStatus.size > 0) {
+        ordensFiltradas = ordensFiltradas.filter(item =>
+            filtroStatus.has(item.status)
+        );
+    }
+    if (filtroDataAbertura.size > 0) {
+        ordensFiltradas = ordensFiltradas.filter(item =>
+            filtroDataAbertura.has(formatarData(item.data_abertura))
+        );
+    }
+    if (filtroDataModificacao.size > 0) {
+        ordensFiltradas = ordensFiltradas.filter(item =>
+            filtroDataModificacao.has(formatarData(item.data_modificacao))
+        );
+    }
 
     async function fetchOrdens() {
         setLoading(true); // inicia o loading
@@ -81,11 +123,62 @@ function Ordens() {
                         <div className="ordens-table-wrapper">
                             <table className="ordens-table">
                                 <thead>
-                                    <th>Ferramenta</th>
-                                    <th>SapOrderNumber</th>
-                                    <th>Qtd</th>
-                                    <th>Descrição</th>
-                                    <th>Data</th>
+                                    <tr>
+                                        <th>
+                                            Ferramenta
+                                            <ColumnFilter
+                                                values={ordensOrdenadas.map(item => item.part_number.toString())}
+                                                selectedValues={filtroFerramenta}
+                                                onFilterChange={setFiltroFerramenta}
+                                                columnName="Ferramenta"
+                                            />
+                                        </th>
+                                        <th>
+                                            SapOrderNumber
+                                            <ColumnFilter
+                                                values={ordensOrdenadas.map(item => item.saporder_number.toString())}
+                                                selectedValues={filtroOrdem}
+                                                onFilterChange={setFiltroOrdem}
+                                                columnName="SapOrderNumber"
+                                            />
+                                        </th>
+                                        <th>
+                                            Qtd
+                                            <ColumnFilter
+                                                values={ordensOrdenadas.map(item => item.qtd.toString())}
+                                                selectedValues={filtroQtd}
+                                                onFilterChange={setFiltroQtd}
+                                                columnName="Qtd"
+                                            />
+                                        </th>
+                                        <th>
+                                            Descrição
+                                            <ColumnFilter
+                                                values={ordensOrdenadas.map(item => item.status)}
+                                                selectedValues={filtroStatus}
+                                                onFilterChange={setFiltroStatus}
+                                                columnName="Descrição"
+                                            />
+                                        </th>
+                                        <th>
+                                            Data Abertura
+                                            <ColumnFilter
+                                                values={ordensOrdenadas.map(item => formatarData(item.data_abertura))}
+                                                selectedValues={filtroDataAbertura}
+                                                onFilterChange={setFiltroDataAbertura}
+                                                columnName="Data Abertura"
+                                            />
+                                        </th>
+                                        <th>
+                                            Data Modificação
+                                            <ColumnFilter
+                                                values={ordensOrdenadas.map(item => formatarData(item.data_modificacao))}
+                                                selectedValues={filtroDataModificacao}
+                                                onFilterChange={setFiltroDataModificacao}
+                                                columnName="Data Modificação"
+                                            />
+                                        </th>
+                                    </tr>
                                 </thead>
                                 <tbody>
                                     {ordensFiltradas.map((item, index) => 
@@ -95,6 +188,7 @@ function Ordens() {
                                             <td>{item.qtd}</td>
                                             <td>{item.status}</td>
                                             <td>{formatarData(item.data_abertura)}</td>
+                                            <td>{formatarData(item.data_modificacao)}</td>
                                         </tr>
                                     )}
                                 </tbody>

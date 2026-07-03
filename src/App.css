@@ -24,24 +24,117 @@ body {
   flex-direction: row;
   gap: 0.8rem;
   max-width: 100%;
+  width: 100%;
   padding: 1vh;
-  padding-left: 0;
   height: 93vh;
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .container-apontamento {
   margin-top: 7vh;
 }
 
+/* Botão hambúrguer para abrir/fechar sidebar */
+.hamburger-button {
+  position: fixed;
+  top: 1.5vh;
+  left: 1rem;
+  z-index: 1100;
+  background-color: #4CAF50;
+  border: none;
+  border-radius: 5px;
+  padding: 0.5rem;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  transition: all 0.3s ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  width: 36px;
+  height: 32px;
+}
+
+.hamburger-button:hover {
+  background-color: #45a049;
+  transform: scale(1.05);
+}
+
+.hamburger-button span {
+  display: block;
+  width: 22px;
+  height: 2.5px;
+  background-color: white;
+  border-radius: 2px;
+  transition: all 0.3s ease;
+  transform-origin: center;
+}
+
+.hamburger-button.open {
+  justify-content: center;
+  gap: 0;
+}
+
+.hamburger-button.open span {
+  position: absolute;
+}
+
+.hamburger-button.open span:nth-child(1) {
+  transform: rotate(45deg);
+}
+
+.hamburger-button.open span:nth-child(2) {
+  opacity: 0;
+}
+
+.hamburger-button.open span:nth-child(3) {
+  transform: rotate(-45deg);
+}
+
+/* Overlay escuro quando sidebar está aberta */
+.sidebar-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.5);
+  z-index: 999;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.sidebar-overlay.active {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Sidebar com animação */
 .sidebar {
+  position: fixed;
+  top: 0;
+  left: -280px;
+  width: 280px;
+  height: 100vh;
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  padding: 1rem;
+  padding: 5rem 1rem 2rem 1rem;
   background-color: #ffffff;
-  border-radius: 8px;
-  box-shadow: 0 0 6px rgba(0, 0, 0, 0.1);
+  box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
   font-size: 2vh;
+  z-index: 1000;
+  transition: left 0.3s ease, visibility 0.3s ease;
+  overflow-y: auto;
+  visibility: hidden;
+}
+
+.sidebar.open {
+  left: 0;
+  visibility: visible;
 }
 
 .content {
@@ -54,12 +147,18 @@ body {
   flex-direction: row;
   gap: 1rem;
   margin-right: 0.5rem;
+  overflow: hidden;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .info-container {
   display: flex;
   flex-direction: column; /* empilha verticalmente */
   height: 100%;
+  overflow: hidden;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .loading-spinner-small {
@@ -84,6 +183,11 @@ body {
   background-color: #ffffff;
   border-radius: 4px;
   box-shadow: 0 0 6px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .formacao-header {
   display: flex;
@@ -94,11 +198,48 @@ body {
   font-size: 2vh;
   gap: 1rem;
 }
+
+/* Estilo para inputs e selects nos filtros */
+.formacao-header input,
+.formacao-header select {
+  padding: 0.5vh 1vh;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 1.6vh;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  background-color: white;
+  color: #333;
+  transition: border-color 0.2s;
+}
+
+.formacao-header input:focus,
+.formacao-header select:focus {
+  outline: none;
+  border-color: #4CAF50;
+}
+
+.formacao-header select {
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 0.5vh center;
+  background-size: 1.5vh;
+  padding-right: 2.5vh;
+}
+
+.formacao-header button {
+  font-size: 1.6vh;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+}
+
 .formacao-table-wrapper {
   max-height: 90%;
   overflow-y: auto;
   overflow-x: auto;
   border-radius: 4px;
+  flex: 1;
+  min-height: 0;
 }
 .formacao-table {
   width: 100%;
@@ -109,6 +250,7 @@ body {
   border-radius: 4px;
   overflow: hidden;
   box-shadow: 0 0 6px rgba(0, 0, 0, 0.3);
+  table-layout: auto;
 }
 .formacao-table th,
 .formacao-table td {
@@ -139,10 +281,12 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
   padding: 1rem;
   background-color: #ffffff;
   border-radius: 4px;
   box-shadow: 0 0 6px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
 }
 .ocorrencias-header {
   display: flex;
@@ -198,10 +342,13 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
   padding: 1rem;
   background-color: #ffffff;
   border-radius: 4px;
   box-shadow: 0 0 6px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  box-sizing: border-box;
 }
 .afiacao-header {
   display: flex;
@@ -248,6 +395,16 @@ body {
 .afiacao-table tbody tr:last-child td {
   border-bottom: none;
 }
+
+/* Estilo específico para a coluna de data */
+.afiacao-table th:last-child,
+.afiacao-table td:last-child {
+  width: 80px;
+  max-width: 80px;
+  font-size: 0.75rem;
+  padding: 0.5rem 0.3rem;
+}
+
 .tabela-total {
   position: sticky;
   bottom: 0;
@@ -668,4 +825,30 @@ button {
   }
 } */
 
-/*==========================================================================================================================*/
+/*========================================================================================================================*/
+
+/* Estilos para cabeçalhos de tabela com filtros e ordenação */
+.formacao-table th,
+.ocorrencias-table th,
+.afiacao-table th,
+.ordens-table th,
+.apontamentos-table th,
+.refugos-table th {
+  white-space: nowrap;
+  position: relative;
+}
+
+/* Wrapper para conteúdo do cabeçalho */
+.formacao-table th > *,
+.ocorrencias-table th > *,
+.afiacao-table th > *,
+.ordens-table th > *,
+.apontamentos-table th > *,
+.refugos-table th > * {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+/*========================================================================================================================*/

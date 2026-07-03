@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { toast, ToastContainer } from "react-toastify";
+import ColumnFilter from "./components/ColumnFilter";
+import { NumericFilter, NumericFilterState } from "./components/NumericFilter";
 
 type FormacaoItem = {
   part_number: number;
@@ -39,6 +41,7 @@ type FerramentasEmAfiacaoItem = {
   qtd: number;
   tipo: string;
   qtd_ordens: number;
+  data_abertura_mais_antiga: string;
 };
 
 type FerramentasRunners = {
@@ -51,6 +54,7 @@ type FiltrosState = {
   texto: string;
   prioridade: string;
   tipoAfiacao: string;
+  formouLote: string; // "todos", "sim", "nao"
 };
 
 function formatarData(data: string) {
@@ -65,6 +69,15 @@ function formatarData(data: string) {
   });
 }
 
+function formatarDataSimples(data: string) {
+  const d = new Date(data);
+  return d.toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric"
+  });
+}
+
 // Função para aplicar filtros cruzados - VERSÃO COM MÚLTIPLOS FILTROS
 const aplicarFiltrosCruzados = (
   formacao: FormacaoItem[],
@@ -73,7 +86,7 @@ const aplicarFiltrosCruzados = (
   prioridades: PrioridadeItem[],
   filtros: FiltrosState
 ) => {
-  const { texto, prioridade, tipoAfiacao } = filtros;
+  const { texto, prioridade, tipoAfiacao, formouLote } = filtros;
   
   let formacaoFinal: FormacaoItem[] = formacao || [];
   let afiacaoFinal: FerramentasEmAfiacaoItem[] = ferramentasAfiacao || [];
@@ -105,7 +118,21 @@ const aplicarFiltrosCruzados = (
     );
   }
   
-  // 3. APLICAR FILTRO DE TIPO DE AFIAÇÃO (se existir)
+  // 3. APLICAR FILTRO "FORMOU LOTE?" (se não for "todos")
+  if (formouLote !== 'todos') {
+    formacaoFinal = formacaoFinal.filter(item => {
+      const formou = item.loteminimo !== null && item.qtd >= item.loteminimo;
+      return formouLote === 'sim' ? formou : !formou;
+    });
+    
+    // Filtrar afiação baseado nas ferramentas restantes na formação
+    const partNumbersFormacao = new Set(formacaoFinal.map(f => f.part_number));
+    afiacaoFinal = afiacaoFinal.filter(item =>
+      partNumbersFormacao.has(item.part_number)
+    );
+  }
+  
+  // 4. APLICAR FILTRO DE TIPO DE AFIAÇÃO (se existir)
   if (tipoAfiacao.trim()) {
     afiacaoFinal = afiacaoFinal.filter(item =>
       item.tipo?.toLowerCase().includes(tipoAfiacao.trim().toLowerCase())
@@ -118,7 +145,7 @@ const aplicarFiltrosCruzados = (
     );
   }
   
-  // 4. ORDENAÇÃO DA FORMAÇÃO - SEM FILTROS, ORDENA POR PRIORIDADE E ÍNDICE
+  // 5. ORDENAÇÃO DA FORMAÇÃO - SEM FILTROS, ORDENA POR PRIORIDADE E ÍNDICE
   formacaoFinal = formacaoFinal.sort((a, b) => {
     // Busca os itens de prioridade
     const itemA = (prioridades && Array.isArray(prioridades)) 
@@ -191,7 +218,7 @@ const aplicarFiltrosCruzados = (
     return a.part_number.toString().localeCompare(b.part_number.toString(), undefined, { numeric: true });
   });
   
-  // 5. FILTRAR OCORRÊNCIAS
+  // 6. FILTRAR OCORRÊNCIAS
   const ocorrenciasOrdenadas = [...(ocorrencias || [])].sort((a, b) =>
     new Date(b.data).getTime() - new Date(a.data).getTime()
   );
@@ -199,7 +226,7 @@ const aplicarFiltrosCruzados = (
   let ocorrenciasFiltradas = ocorrenciasOrdenadas;
   
   // Se há qualquer filtro ativo, filtrar ocorrências baseado na formação final
-  if (texto.trim() || prioridade.trim() || tipoAfiacao.trim()) {
+  if (texto.trim() || prioridade.trim() || tipoAfiacao.trim() || formouLote !== 'todos') {
     const partNumbersFormacaoFinal = new Set(formacaoFinal.map(f => f.part_number));
     ocorrenciasFiltradas = ocorrenciasOrdenadas.filter(item =>
       partNumbersFormacaoFinal.has(item.part_number)
@@ -234,8 +261,37 @@ function App() {
   const [filtros, setFiltros] = useState<FiltrosState>({
     texto: '',
     prioridade: '',
-    tipoAfiacao: ''
+    tipoAfiacao: '',
+    formouLote: 'todos'
   });
+
+  // Estado da sidebar
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Filtros de coluna para tabelas principais
+  const [filtroFormacaoFerramenta, setFiltroFormacaoFerramenta] = useState<Set<string>>(new Set());
+  const [filtroFormacaoQtd, setFiltroFormacaoQtd] = useState<Set<string>>(new Set());
+  const [filtroFormacaoLoteMin, setFiltroFormacaoLoteMin] = useState<Set<string>>(new Set());
+  const [filtroFormacaoPrioridade, setFiltroFormacaoPrioridade] = useState<Set<string>>(new Set());
+  const [filtroFormacaoGiro, setFiltroFormacaoGiro] = useState<NumericFilterState>({
+    mode: 'all',
+    specificValues: new Set(),
+    comparisonValue: null
+  });
+
+  const [filtroOcorrenciaFerramenta, setFiltroOcorrenciaFerramenta] = useState<Set<string>>(new Set());
+  const [filtroOcorrenciaOrdem, setFiltroOcorrenciaOrdem] = useState<Set<string>>(new Set());
+  const [filtroOcorrenciaData, setFiltroOcorrenciaData] = useState<Set<string>>(new Set());
+
+  const [filtroAfiacaoFerramenta, setFiltroAfiacaoFerramenta] = useState<Set<string>>(new Set());
+  const [filtroAfiacaoQtd, setFiltroAfiacaoQtd] = useState<Set<string>>(new Set());
+  const [filtroAfiacaoTipo, setFiltroAfiacaoTipo] = useState<Set<string>>(new Set());
+  const [filtroAfiacaoOrdens, setFiltroAfiacaoOrdens] = useState<Set<string>>(new Set());
+  const [filtroAfiacaoData, setFiltroAfiacaoData] = useState<Set<string>>(new Set());
+
+  // Estados de ordenação
+  const [sortColumn, setSortColumn] = useState<string | null>(null);
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc' | null>(null);
 
   // Aplicar filtros usando useMemo para otimização
   const dadosFiltrados = useMemo(() => 
@@ -243,12 +299,244 @@ function App() {
     [formacao, ferramentasAfiacao, ocorrencias, prioridades, filtros]
   );
 
+  // Aplicar filtros adicionais de coluna
+  const dadosComFiltrosDeColuna = useMemo(() => {
+    let formacaoFinal = [...dadosFiltrados.formacao];
+    let ocorrenciasFinal = [...dadosFiltrados.ocorrencias];
+    let afiacaoFinal = [...dadosFiltrados.afiacao];
+
+    // Filtros da tabela de Formação
+    if (filtroFormacaoFerramenta.size > 0) {
+      formacaoFinal = formacaoFinal.filter(item =>
+        filtroFormacaoFerramenta.has(item.part_number.toString())
+      );
+    }
+    if (filtroFormacaoQtd.size > 0) {
+      formacaoFinal = formacaoFinal.filter(item =>
+        filtroFormacaoQtd.has(item.qtd.toString())
+      );
+    }
+    if (filtroFormacaoLoteMin.size > 0) {
+      formacaoFinal = formacaoFinal.filter(item =>
+        filtroFormacaoLoteMin.has((item.loteminimo ?? "⚪").toString())
+      );
+    }
+    if (filtroFormacaoPrioridade.size > 0) {
+      formacaoFinal = formacaoFinal.filter(item => {
+        const prioridadeItem = prioridades?.find(
+          p => p.tool === item.part_number.toString()
+        )?.prioridade || "N/A";
+        return filtroFormacaoPrioridade.has(prioridadeItem);
+      });
+    }
+    
+    // Filtro numérico de Giro Atual
+    if (filtroFormacaoGiro.mode !== 'all') {
+      formacaoFinal = formacaoFinal.filter(item => {
+        const prioridadeItem = prioridades?.find(
+          p => p.tool === item.part_number.toString()
+        );
+        
+        if (!prioridadeItem) return false;
+        
+        const giroAtual = parseFloat(prioridadeItem.current_turnover);
+        if (isNaN(giroAtual)) return false;
+        
+        if (filtroFormacaoGiro.mode === 'greater' && filtroFormacaoGiro.comparisonValue !== null) {
+          const resultado = giroAtual > filtroFormacaoGiro.comparisonValue;
+          return resultado;
+        }
+        
+        if (filtroFormacaoGiro.mode === 'less' && filtroFormacaoGiro.comparisonValue !== null) {
+          const resultado = giroAtual < filtroFormacaoGiro.comparisonValue;
+          return resultado;
+        }
+        
+        if (filtroFormacaoGiro.mode === 'specific') {
+          return filtroFormacaoGiro.specificValues.has(giroAtual);
+        }
+        
+        return false; // Se nenhum modo aplicável, não mostrar
+      });
+    }
+
+    // Filtros da tabela de Ocorrências
+    if (filtroOcorrenciaFerramenta.size > 0) {
+      ocorrenciasFinal = ocorrenciasFinal.filter(item =>
+        filtroOcorrenciaFerramenta.has(item.part_number.toString())
+      );
+    }
+    if (filtroOcorrenciaOrdem.size > 0) {
+      ocorrenciasFinal = ocorrenciasFinal.filter(item =>
+        filtroOcorrenciaOrdem.has(item.saporder_number.toString())
+      );
+    }
+    if (filtroOcorrenciaData.size > 0) {
+      ocorrenciasFinal = ocorrenciasFinal.filter(item =>
+        filtroOcorrenciaData.has(formatarData(item.data))
+      );
+    }
+
+    // Filtros da tabela de Afiação
+    if (filtroAfiacaoFerramenta.size > 0) {
+      afiacaoFinal = afiacaoFinal.filter(item =>
+        filtroAfiacaoFerramenta.has(item.part_number.toString())
+      );
+    }
+    if (filtroAfiacaoQtd.size > 0) {
+      afiacaoFinal = afiacaoFinal.filter(item =>
+        filtroAfiacaoQtd.has(item.qtd.toString())
+      );
+    }
+    if (filtroAfiacaoTipo.size > 0) {
+      afiacaoFinal = afiacaoFinal.filter(item =>
+        filtroAfiacaoTipo.has(item.tipo)
+      );
+    }
+    if (filtroAfiacaoOrdens.size > 0) {
+      afiacaoFinal = afiacaoFinal.filter(item =>
+        filtroAfiacaoOrdens.has(item.qtd_ordens.toString())
+      );
+    }
+    if (filtroAfiacaoData.size > 0) {
+      afiacaoFinal = afiacaoFinal.filter(item =>
+        filtroAfiacaoData.has(formatarData(item.data_abertura_mais_antiga))
+      );
+    }
+
+    return {
+      formacao: formacaoFinal,
+      ocorrencias: ocorrenciasFinal,
+      afiacao: afiacaoFinal,
+      stats: dadosFiltrados.stats
+    };
+  }, [
+    dadosFiltrados,
+    prioridades,
+    filtroFormacaoFerramenta,
+    filtroFormacaoQtd,
+    filtroFormacaoLoteMin,
+    filtroFormacaoPrioridade,
+    filtroFormacaoGiro,
+    filtroOcorrenciaFerramenta,
+    filtroOcorrenciaOrdem,
+    filtroOcorrenciaData,
+    filtroAfiacaoFerramenta,
+    filtroAfiacaoQtd,
+    filtroAfiacaoTipo,
+    filtroAfiacaoOrdens,
+    filtroAfiacaoData
+  ]);
+
+  // Aplicar ordenação personalizada
+  const dadosOrdenados = useMemo(() => {
+    if (!sortColumn || !sortDirection) {
+      return dadosComFiltrosDeColuna;
+    }
+
+    const sortData = <T extends any>(data: T[], getValueFn: (item: T) => any): T[] => {
+      return [...data].sort((a, b) => {
+        const valueA = getValueFn(a);
+        const valueB = getValueFn(b);
+
+        // Tentar conversão numérica
+        const numA = parseFloat(valueA);
+        const numB = parseFloat(valueB);
+
+        if (!isNaN(numA) && !isNaN(numB)) {
+          return sortDirection === 'asc' ? numA - numB : numB - numA;
+        }
+
+        // Ordenação de string
+        const strA = String(valueA).toLowerCase();
+        const strB = String(valueB).toLowerCase();
+
+        if (strA < strB) return sortDirection === 'asc' ? -1 : 1;
+        if (strA > strB) return sortDirection === 'asc' ? 1 : -1;
+        return 0;
+      });
+    };
+
+    let formacaoOrdenada = dadosComFiltrosDeColuna.formacao;
+    let ocorrenciasOrdenadas = dadosComFiltrosDeColuna.ocorrencias;
+    let afiacaoOrdenada = dadosComFiltrosDeColuna.afiacao;
+
+    // Ordenar tabela de Formação
+    if (sortColumn.startsWith('formacao-')) {
+      const col = sortColumn.replace('formacao-', '');
+      if (col === 'ferramenta') {
+        formacaoOrdenada = sortData(formacaoOrdenada, item => item.part_number);
+      } else if (col === 'qtd') {
+        formacaoOrdenada = sortData(formacaoOrdenada, item => item.qtd);
+      } else if (col === 'lotemin') {
+        formacaoOrdenada = sortData(formacaoOrdenada, item => item.loteminimo ?? 0);
+      } else if (col === 'prioridade') {
+        formacaoOrdenada = sortData(formacaoOrdenada, item => {
+          const prioridadeItem = prioridades?.find(p => p.tool === item.part_number.toString());
+          return prioridadeItem?.prioridade || "ZZZ";
+        });
+      } else if (col === 'giro') {
+        formacaoOrdenada = sortData(formacaoOrdenada, item => {
+          const prioridadeItem = prioridades?.find(p => p.tool === item.part_number.toString());
+          return prioridadeItem ? parseFloat(prioridadeItem.current_turnover) : 0;
+        });
+      }
+    }
+
+    // Ordenar tabela de Ocorrências
+    if (sortColumn.startsWith('ocorrencia-')) {
+      const col = sortColumn.replace('ocorrencia-', '');
+      if (col === 'ferramenta') {
+        ocorrenciasOrdenadas = sortData(ocorrenciasOrdenadas, item => item.part_number);
+      } else if (col === 'ordem') {
+        ocorrenciasOrdenadas = sortData(ocorrenciasOrdenadas, item => item.saporder_number);
+      } else if (col === 'data') {
+        ocorrenciasOrdenadas = sortData(ocorrenciasOrdenadas, item => new Date(item.data).getTime());
+      }
+    }
+
+    // Ordenar tabela de Afiação
+    if (sortColumn.startsWith('afiacao-')) {
+      const col = sortColumn.replace('afiacao-', '');
+      if (col === 'ferramenta') {
+        afiacaoOrdenada = sortData(afiacaoOrdenada, item => item.part_number);
+      } else if (col === 'qtd') {
+        afiacaoOrdenada = sortData(afiacaoOrdenada, item => item.qtd);
+      } else if (col === 'tipo') {
+        afiacaoOrdenada = sortData(afiacaoOrdenada, item => item.tipo);
+      } else if (col === 'ordens') {
+        afiacaoOrdenada = sortData(afiacaoOrdenada, item => item.qtd_ordens);
+      } else if (col === 'data') {
+        afiacaoOrdenada = sortData(afiacaoOrdenada, item => new Date(item.data_abertura_mais_antiga).getTime());
+      }
+    }
+
+    return {
+      formacao: formacaoOrdenada,
+      ocorrencias: ocorrenciasOrdenadas,
+      afiacao: afiacaoOrdenada,
+      stats: dadosComFiltrosDeColuna.stats
+    };
+  }, [dadosComFiltrosDeColuna, sortColumn, sortDirection, prioridades]);
+
+  // Função para manipular ordenação
+  const handleSort = (column: string) => (direction: 'asc' | 'desc' | null) => {
+    if (direction === null) {
+      setSortColumn(null);
+      setSortDirection(null);
+    } else {
+      setSortColumn(column);
+      setSortDirection(direction);
+    }
+  };
+
   // Função para limpar todos os filtros
   const limparFiltros = () => {
     setFiltros({
       texto: '',
       prioridade: '',
-      tipoAfiacao: ''
+      tipoAfiacao: '',
+      formouLote: 'todos'
     });
   };
 
@@ -634,13 +922,32 @@ function App() {
           theme="light"
           closeButton={false}
       />
-      <nav className="sidebar">
+      
+      {/* Botão Hambúrguer */}
+      <button 
+        className={`hamburger-button ${sidebarOpen ? 'open' : ''}`}
+        onClick={() => setSidebarOpen(!sidebarOpen)}
+        title={sidebarOpen ? 'Fechar menu' : 'Abrir menu'}
+      >
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+
+      {/* Overlay escuro */}
+      <div 
+        className={`sidebar-overlay ${sidebarOpen ? 'active' : ''}`}
+        onClick={() => setSidebarOpen(false)}
+      ></div>
+
+      {/* Sidebar */}
+      <nav className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <button style = {{borderLeft: '6px solid #33a8ff', paddingLeft: '16px'}} onClick={openCreateApont}>Apontamento</button>
         <button style = {{borderLeft: '6px solid #b233ff', paddingLeft: '16px'}} onClick={openHistorico}>Histórico</button>
         <button style = {{borderLeft: '6px solid #fff333', paddingLeft: '16px'}} onClick={openOrdens}>Ordens</button>
         <button style = {{borderLeft: '6px solid #ff5233', paddingLeft: '16px'}} onClick={abrirEmailOutlook}>Relatório de refugos</button>
         <button style = {{borderLeft: '6px solid #4CAF50', paddingLeft: '16px'}} onClick={abrirPastaExcel}>Planilha completa</button>
-        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', padding: '1rem', gap: '1rem' }}>
+        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', padding: '1rem 1rem 2rem 1rem', gap: '1rem' }}>
           {ultimaAtualizacaoPrioridades && (
             <div style={{ 
               fontSize: '12px', 
@@ -704,6 +1011,29 @@ function App() {
                   <option key={tipo} value={tipo} />
                 ))}
               </datalist>
+
+              <input
+                placeholder="Formou Lote?..."
+                value={filtros.formouLote === 'todos' ? '' : filtros.formouLote === 'sim' ? 'Sim' : 'Não'}
+                onChange={(e) => {
+                  const valor = e.target.value.toLowerCase();
+                  if (valor.includes('sim')) {
+                    setFiltros({...filtros, formouLote: 'sim'});
+                  } else if (valor.includes('não') || valor.includes('nao')) {
+                    setFiltros({...filtros, formouLote: 'nao'});
+                  } else {
+                    setFiltros({...filtros, formouLote: 'todos'});
+                  }
+                }}
+                list="formou-lote-options"
+                style={{minWidth: '15vh', maxWidth: '15vh'}}
+              />
+
+              <datalist id="formou-lote-options">
+                <option value="Todos" />
+                <option value="Sim" />
+                <option value="Não" />
+              </datalist>
               
               <button onClick={limparFiltros}style={{minWidth: '5vh', maxWidth: '10vh', fontSize: '1.8vh' , display: 'flex', justifyContent: 'center', alignItems: 'center'}}>
                 Limpar
@@ -716,18 +1046,80 @@ function App() {
             <table className="formacao-table">
               <thead>
                 <tr>
-                  <th>Ferramenta</th>
-                  <th>Qtd</th>
-                  <th>Lote Min.</th>
+                  <th>
+                    Ferramenta
+                    <ColumnFilter
+                      values={dadosFiltrados.formacao.map(item => item.part_number.toString())}
+                      selectedValues={filtroFormacaoFerramenta}
+                      onFilterChange={setFiltroFormacaoFerramenta}
+                      columnName="Ferramenta"
+                      onSort={handleSort('formacao-ferramenta')}
+                      sortDirection={sortColumn === 'formacao-ferramenta' ? sortDirection : null}
+                    />
+                  </th>
+                  <th>
+                    Qtd
+                    <ColumnFilter
+                      values={dadosFiltrados.formacao.map(item => item.qtd.toString())}
+                      selectedValues={filtroFormacaoQtd}
+                      onFilterChange={setFiltroFormacaoQtd}
+                      columnName="Qtd"
+                      onSort={handleSort('formacao-qtd')}
+                      sortDirection={sortColumn === 'formacao-qtd' ? sortDirection : null}
+                    />
+                  </th>
+                  <th>
+                    Lote Min.
+                    <ColumnFilter
+                      values={dadosFiltrados.formacao.map(item => (item.loteminimo ?? "⚪").toString())}
+                      selectedValues={filtroFormacaoLoteMin}
+                      onFilterChange={setFiltroFormacaoLoteMin}
+                      columnName="Lote Min."
+                      onSort={handleSort('formacao-lotemin')}
+                      sortDirection={sortColumn === 'formacao-lotemin' ? sortDirection : null}
+                    />
+                  </th>
                   <th></th>
-                  <th>Prioridade</th>
+                  <th>
+                    Prioridade
+                    <ColumnFilter
+                      values={dadosFiltrados.formacao.map(item => {
+                        const prioridadeItem = prioridades?.find(
+                          p => p.tool === item.part_number.toString()
+                        );
+                        return prioridadeItem ? prioridadeItem.prioridade : "N/A";
+                      })}
+                      selectedValues={filtroFormacaoPrioridade}
+                      onFilterChange={setFiltroFormacaoPrioridade}
+                      columnName="Prioridade"
+                      onSort={handleSort('formacao-prioridade')}
+                      sortDirection={sortColumn === 'formacao-prioridade' ? sortDirection : null}
+                    />
+                  </th>
                   <th></th>
-                  <th>Giro Atual / Mínimo</th>
+                  <th>
+                    Giro Atual / Mínimo
+                    <NumericFilter
+                      values={dadosFiltrados.formacao.map(item => {
+                        const prioridadeItem = prioridades?.find(
+                          p => p.tool === item.part_number.toString()
+                        );
+                        if (!prioridadeItem) return NaN;
+                        const giroAtual = parseFloat(prioridadeItem.current_turnover);
+                        return isNaN(giroAtual) ? NaN : giroAtual;
+                      }).filter(v => !isNaN(v))}
+                      currentFilter={filtroFormacaoGiro}
+                      onFilterChange={setFiltroFormacaoGiro}
+                      columnName="Giro Atual"
+                      onSort={handleSort('formacao-giro')}
+                      sortDirection={sortColumn === 'formacao-giro' ? sortDirection : null}
+                    />
+                  </th>
                   <th></th>
                 </tr>
               </thead>
               <tbody>
-                {dadosFiltrados.formacao.map((item, index) => (
+                {dadosOrdenados.formacao.map((item, index) => (
                   <LinhaFormacao
                     key={index}
                     item={item}
@@ -751,13 +1143,43 @@ function App() {
               <table className="ocorrencias-table">
                 <thead>
                   <tr>
-                    <th>Ferramenta</th>
-                    <th>SapOrderNumber</th>
-                    <th>Data</th>
+                    <th>
+                      Ferramenta
+                      <ColumnFilter
+                        values={dadosFiltrados.ocorrencias.map(item => item.part_number.toString())}
+                        selectedValues={filtroOcorrenciaFerramenta}
+                        onFilterChange={setFiltroOcorrenciaFerramenta}
+                        columnName="Ferramenta"
+                        onSort={handleSort('ocorrencia-ferramenta')}
+                        sortDirection={sortColumn === 'ocorrencia-ferramenta' ? sortDirection : null}
+                      />
+                    </th>
+                    <th>
+                      SapOrderNumber
+                      <ColumnFilter
+                        values={dadosFiltrados.ocorrencias.map(item => item.saporder_number.toString())}
+                        selectedValues={filtroOcorrenciaOrdem}
+                        onFilterChange={setFiltroOcorrenciaOrdem}
+                        columnName="SapOrderNumber"
+                        onSort={handleSort('ocorrencia-ordem')}
+                        sortDirection={sortColumn === 'ocorrencia-ordem' ? sortDirection : null}
+                      />
+                    </th>
+                    <th>
+                      Data
+                      <ColumnFilter
+                        values={dadosFiltrados.ocorrencias.map(item => formatarData(item.data))}
+                        selectedValues={filtroOcorrenciaData}
+                        onFilterChange={setFiltroOcorrenciaData}
+                        columnName="Data"
+                        onSort={handleSort('ocorrencia-data')}
+                        sortDirection={sortColumn === 'ocorrencia-data' ? sortDirection : null}
+                      />
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {dadosFiltrados.ocorrencias.map((item, index) => (
+                  {dadosOrdenados.ocorrencias.map((item, index) => (
                     <tr key={index}>
                       <td>{item.part_number}</td>
                       <td>{item.saporder_number}</td>
@@ -777,30 +1199,81 @@ function App() {
               <table className="afiacao-table">
                 <thead>
                   <tr>
-                    <th>Ferramenta</th>
-                    <th>Quantidade</th>
-                    <th>Tipo</th>
-                    <th>Ordens</th>
+                    <th>
+                      Ferramenta
+                      <ColumnFilter
+                        values={dadosFiltrados.afiacao.map(item => item.part_number.toString())}
+                        selectedValues={filtroAfiacaoFerramenta}
+                        onFilterChange={setFiltroAfiacaoFerramenta}
+                        columnName="Ferramenta"
+                        onSort={handleSort('afiacao-ferramenta')}
+                        sortDirection={sortColumn === 'afiacao-ferramenta' ? sortDirection : null}
+                      />
+                    </th>
+                    <th>
+                      Quantidade
+                      <ColumnFilter
+                        values={dadosFiltrados.afiacao.map(item => item.qtd.toString())}
+                        selectedValues={filtroAfiacaoQtd}
+                        onFilterChange={setFiltroAfiacaoQtd}
+                        columnName="Quantidade"
+                        onSort={handleSort('afiacao-qtd')}
+                        sortDirection={sortColumn === 'afiacao-qtd' ? sortDirection : null}
+                      />
+                    </th>
+                    <th>
+                      Tipo
+                      <ColumnFilter
+                        values={dadosFiltrados.afiacao.map(item => item.tipo)}
+                        selectedValues={filtroAfiacaoTipo}
+                        onFilterChange={setFiltroAfiacaoTipo}
+                        columnName="Tipo"
+                        onSort={handleSort('afiacao-tipo')}
+                        sortDirection={sortColumn === 'afiacao-tipo' ? sortDirection : null}
+                      />
+                    </th>
+                    <th>
+                      Ordens
+                      <ColumnFilter
+                        values={dadosFiltrados.afiacao.map(item => item.qtd_ordens.toString())}
+                        selectedValues={filtroAfiacaoOrdens}
+                        onFilterChange={setFiltroAfiacaoOrdens}
+                        columnName="Ordens"
+                        onSort={handleSort('afiacao-ordens')}
+                        sortDirection={sortColumn === 'afiacao-ordens' ? sortDirection : null}
+                      />
+                    </th>
+                    <th>
+                      Data Abertura
+                      <ColumnFilter
+                        values={dadosFiltrados.afiacao.map(item => formatarDataSimples(item.data_abertura_mais_antiga))}
+                        selectedValues={filtroAfiacaoData}
+                        onFilterChange={setFiltroAfiacaoData}
+                        columnName="Data Abertura"
+                        onSort={handleSort('afiacao-data')}
+                        sortDirection={sortColumn === 'afiacao-data' ? sortDirection : null}
+                      />
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {dadosFiltrados.afiacao.map((item, index) => (
+                  {dadosOrdenados.afiacao.map((item, index) => (
                     <tr key={index}>
                       <td>{item.part_number}</td>
                       <td>{item.qtd}</td>
                       <td>{item.tipo}</td>
                       <td>{item.qtd_ordens}</td>
+                      <td style={{ fontSize: '0.75rem', color: '#666' }}>{formatarDataSimples(item.data_abertura_mais_antiga)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
               <div className="tabela-total">
-                <strong>Total:</strong>
                 <span>
-                  {dadosFiltrados.afiacao.reduce((acc, curr) => acc + curr.qtd, 0)}
+                  <strong>Total de ferramentas:</strong> {dadosOrdenados.afiacao.reduce((acc, curr) => acc + curr.qtd, 0)}
                 </span>
                 <span>
-                  {dadosFiltrados.afiacao.reduce((acc, curr) => acc + curr.qtd_ordens, 0)}
+                  <strong>Total de ordens:</strong> {dadosOrdenados.afiacao.reduce((acc, curr) => acc + curr.qtd_ordens, 0)}
                 </span>
               </div>
             </div>
