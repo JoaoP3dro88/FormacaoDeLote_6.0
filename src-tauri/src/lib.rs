@@ -2635,16 +2635,11 @@ async fn buscar_dados_sqlserver(params: BuscarParams) -> Result<Vec<OrdemQuery>,
                         WHEN Workstation = 'Retífica de Diâmetro' THEN 1
                         WHEN (Workstation is null or Workstation = 'Formação de Lote') THEN 0
                         ELSE NULL
-                END) as a,
-                sum(case
-                        when NewStatus = 'Fechado' then 1
-                        else 0 
-                    end) as b
-        
-            from vw_RelatorioRastreabilidade-- where SapOrderNumber = '685400114495'
+                END) as a
+            from vw_RelatorioRastreabilidade
             where date >= '2025-01-01'
             group by SapOrderNumber
-            )
+        )
         ,y as (
             select distinct 
                 NroOrdemSAP,
@@ -2662,20 +2657,17 @@ async fn buscar_dados_sqlserver(params: BuscarParams) -> Result<Vec<OrdemQuery>,
                 WHEN (t1.Description LIKE 'Refugou%') and x.a = 0 THEN
                     CAST(SUBSTRING(t1.Description, PATINDEX('%[0-9]%', t1.Description),
                     PATINDEX('%[^0-9]%', STUFF(t1.Description, 1, PATINDEX('%[0-9]%', t1.Description) - 1, '')) - 1) AS INT)
-                when (x.a = 1 and x.b > 0) and Description like 'Fechou%' then
-                    -t1.QuantityInOrder
             END AS qtd,
             t1.Description,
             t1.Date,
-            x.a,
-            x.b
+            x.a
         FROM 
             vw_RelatorioRastreabilidade AS t1
             inner join y on y.NroOrdemSAP = t1.SapOrderNumber
             inner join x on x.SapOrderNumber = t1.SapOrderNumber
         WHERE
             t1.Date >= '{data_minima}'
-            and ((x.a = 1 and x.b > 0) or (a=0))
+            and x.a = 0
         )
         
         select 
